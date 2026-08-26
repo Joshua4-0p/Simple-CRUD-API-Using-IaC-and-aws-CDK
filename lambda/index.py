@@ -1,7 +1,7 @@
 import json
 import os  # reading from environment variable what the table is
 import uuid
-import boto3                    # AWS SDK for Python, pre-installed in Lambda
+import boto3  # AWS SDK for Python, pre-installed in Lambda
 
 # Connect to DynamoDB using the table name passed in as an environment variable.
 # CDK sets this variable when it creates the Lambda function (you'll see how in Part 4).
@@ -17,6 +17,7 @@ def handler(event, context):
     operation based on the HTTP method.
     """
     http_method = event["httpMethod"]       # "GET", "POST", "PUT", or "DELETE"
+    # "Get" resource; if it does not exist, use an empty string instead of crashing
     path = event.get("resource", "")        # "/items" or "/items/{id}"
 
     try:

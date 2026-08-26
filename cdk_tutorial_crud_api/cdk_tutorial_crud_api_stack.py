@@ -65,11 +65,11 @@ class CdkTutorialCrudApiStack(Stack):
         )
 
         # it is something like http://books.com/items
-        items = api_endpoints.root.add_resource("items")
+        items = api_endpoints.root.add_resource("items")  # endpints/items/
         items.add_method("GET")  # GET /items
         items.add_method("POST")  # POST /items
 
-        item = items.add_resource("{id}")
+        item = items.add_resource("{id}")  # endpoints/items/id/
         item.add_method("GET")  # GET /items/{id}
         item.add_method("PUT")  # PUT /item/{id}, update an item
         item.add_method("DELETE")  # DELETE /item/{id}, delete an item
