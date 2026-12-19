@@ -30,12 +30,16 @@ def handler(event, context):
             return get_item(item_id)
 
         elif http_method == "POST" and path == "/items":
-            body = json.loads(event["body"])
+            body = parse_body(event)
+            if body is None:
+                return api_response(400, {"error": "Body must be a JSON object, e.g. {\"name\": \"Pen\"}"})
             return create_item(body)
 
         elif http_method == "PUT" and path == "/items/{id}":
             item_id = event["pathParameters"]["id"]
-            body = json.loads(event["body"])
+            body = parse_body(event)
+            if body is None:
+                return api_response(400, {"error": "Body must be a JSON object, e.g. {\"name\": \"Pen\"}"})
             return update_item(item_id, body)
 
         elif http_method == "DELETE" and path == "/items/{id}":
@@ -50,8 +54,18 @@ def handler(event, context):
         return api_response(500, {"error": str(e)})
 
 
+def parse_body(event):
+    """Return the request body as a dict, or None if it is missing or not valid JSON."""
+    try:
+        body = json.loads(event.get("body") or "")
+    except json.JSONDecodeError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
 def get_all_items():
     """Scan the table and return all items."""
+    # ponytail: one scan page (max 1 MB); loop on LastEvaluatedKey if the table grows
     result = table.scan()
     return api_response(200, result["Items"])
 
@@ -77,26 +91,34 @@ def create_item(body):
 
 def update_item(item_id, body):
     """Update an existing item's name and description."""
-    result = table.update_item(
-        Key={"id": item_id},
-        # UpdateExpression is DynamoDB's syntax for partial updates.
-        # SET means "change these fields." The :n and :d are placeholders
-        # that map to ExpressionAttributeValues below.
-        UpdateExpression="SET #n = :n, description = :d",
-        # "name" is a reserved word in DynamoDB, so we use #n as an alias
-        ExpressionAttributeNames={"#n": "name"},
-        ExpressionAttributeValues={
-            ":n": body.get("name", ""),
-            ":d": body.get("description", ""),
-        },
-        ReturnValues="ALL_NEW",     # Return the full item after the update
-    )
+    try:
+        result = table.update_item(
+            Key={"id": item_id},
+            # Without this, update_item would silently CREATE a missing item (upsert)
+            ConditionExpression="attribute_exists(id)",
+            # UpdateExpression is DynamoDB's syntax for partial updates.
+            # SET means "change these fields." The :n and :d are placeholders
+            # that map to ExpressionAttributeValues below.
+            UpdateExpression="SET #n = :n, description = :d",
+            # "name" is a reserved word in DynamoDB, so we use #n as an alias
+            ExpressionAttributeNames={"#n": "name"},
+            ExpressionAttributeValues={
+                ":n": body.get("name", ""),
+                ":d": body.get("description", ""),
+            },
+            ReturnValues="ALL_NEW",     # Return the full item after the update
+        )
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        return api_response(404, {"error": f"Item {item_id} not found"})
     return api_response(200, result["Attributes"])
 
 
 def delete_item(item_id):
     """Delete an item by its id."""
-    table.delete_item(Key={"id": item_id})
+    # ALL_OLD returns the deleted item, so we can tell whether it existed
+    result = table.delete_item(Key={"id": item_id}, ReturnValues="ALL_OLD")
+    if "Attributes" not in result:
+        return api_response(404, {"error": f"Item {item_id} not found"})
     return api_response(200, {"message": f"Deleted {item_id}"})
 
 

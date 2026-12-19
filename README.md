@@ -1,58 +1,60 @@
+# Serverless CRUD API with AWS CDK (Python)
 
-# Welcome to your CDK Python project!
+API Gateway → Lambda (Python 3.13, ARM64) → DynamoDB, all defined in
+[cdk_tutorial_crud_api_stack.py](cdk_tutorial_crud_api/cdk_tutorial_crud_api_stack.py).
 
-This is a blank project for CDK development with Python.
+## Setup
 
-The `cdk.json` file tells the CDK Toolkit how to execute your app.
-
-This project is set up like a standard Python project.  The initialization
-process also creates a virtualenv within this project, stored under the `.venv`
-directory.  To create the virtualenv it assumes that there is a `python3`
-(or `python` for Windows) executable in your path with access to the `venv`
-package. If for any reason the automatic creation of the virtualenv fails,
-you can create the virtualenv manually.
-
-To manually create a virtualenv on MacOS and Linux:
-
-```
-$ python -m venv .venv
+```bash
+python -m venv .venv
+source .venv/Scripts/activate        # Git Bash on Windows (macOS/Linux: .venv/bin/activate)
+pip install -r requirements.txt -r requirements-dev.txt
 ```
 
-After the init process completes and the virtualenv is created, you can use the following
-step to activate your virtualenv.
+## CDK workflow
 
-```
-$ source .venv/bin/activate
-```
-
-If you are a Windows platform, you would activate the virtualenv like this:
-
-```
-% .venv\Scripts\activate.bat
-```
-
-Once the virtualenv is activated, you can install the required dependencies.
-
-```
-$ pip install -r requirements.txt
+```bash
+pytest                 # unit test: asserts the synthesized template
+cdk ls                 # list stacks in the app
+cdk synth              # generate the CloudFormation template (cdk.out/)
+cdk bootstrap          # one-time per account/region: assets bucket + deploy roles
+cdk diff               # what will change in AWS
+cdk deploy             # create/update the stack, prints ApiUrl
+cdk destroy            # delete everything (table is RemovalPolicy.DESTROY)
 ```
 
-At this point you can now synthesize the CloudFormation template for this code.
+## Endpoints
 
+| Method | Path          | Action        |
+|--------|---------------|---------------|
+| GET    | /items        | list items    |
+| POST   | /items        | create item   |
+| GET    | /items/{id}   | get one item  |
+| PUT    | /items/{id}   | update item   |
+| DELETE | /items/{id}   | delete item   |
+
+## Try it (Git Bash)
+
+```bash
+API=$(aws cloudformation describe-stacks --stack-name CdkTutorialCrudApiStack \
+  --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+
+# Create
+curl -s -X POST "${API}items" -H "Content-Type: application/json" \
+  -d '{"name":"Laptop","description":"MacBook Pro"}'
+
+# Copy the "id" from the response
+ID=<paste-id-here>
+
+curl -s "${API}items"                       # list
+curl -s "${API}items/$ID"                   # get one
+curl -s -X PUT "${API}items/$ID" -H "Content-Type: application/json" \
+  -d '{"name":"Laptop","description":"MacBook Air"}'   # update
+curl -s -X DELETE "${API}items/$ID"         # delete
+curl -s -i "${API}items/$ID"                # now 404
+
+# See the data straight in DynamoDB
+aws dynamodb scan --table-name $(aws cloudformation describe-stacks \
+  --stack-name CdkTutorialCrudApiStack \
+  --query "Stacks[0].Outputs[?OutputKey=='TableName'].OutputValue" --output text)
 ```
-$ cdk synth
-```
-
-To add additional dependencies, for example other CDK libraries, just add
-them to your `requirements.txt` file and rerun the `python -m pip install -r requirements.txt`
-command.
-
-## Useful commands
-
- * `cdk ls`          list all stacks in the app
- * `cdk synth`       emits the synthesized CloudFormation template
- * `cdk deploy`      deploy this stack to your default AWS account/region
- * `cdk diff`        compare deployed stack with current state
- * `cdk docs`        open CDK documentation
-
-Enjoy!
